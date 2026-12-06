@@ -1,0 +1,11 @@
+**
+!Dockerfile
+!composer.json
+!composer.lock
+!bootstrap.php
+!public/
+!public/**
+!src/
+!src/**
+!templates/
+!templates/**

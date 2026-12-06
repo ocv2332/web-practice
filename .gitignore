@@ -1,3 +1,11 @@
 /.env
 /.venv/
 /generated_images/
+/vendor/
+/.phpunit.cache/
+/frontend/vendor/
+/frontend/.phpunit.cache/
+/backend/.venv/
+/backend/build/
+/backend/*.egg-info/
+/backend/**/__pycache__/
