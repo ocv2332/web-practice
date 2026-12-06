@@ -5,7 +5,7 @@
 | Папка | Содержимое |
 | --- | --- |
 | `frontend/` | Сайт на PHP 8.4, шаблоны, статика, Composer и тесты первой практики. Текущий сайт подключается к MySQL через PDO. |
-| `backend/` | API на Python 3.14 и FastAPI. Маршруты находятся в `app/routers/` и подключаются в `app/main.py`. |
+| `backend/` | API на Python 3.14 и FastAPI. Маршруты предметных модулей находятся в `src/modules/` и подключаются в `main.py`. Подключение к MySQL, сессия SQLAlchemy и Unit of Work находятся в `src/infrastructure/database/connections/`. |
 | `database/` | Инициализация MySQL 8.4 и демонстрационные данные. |
 
 ## Запуск
@@ -32,8 +32,10 @@ curl http://127.0.0.1:8000/api/v1/health
 Ожидаемый ответ — `{"status":"ok"}`. Для локального запуска FastAPI с Python 3.14 и uv выполни:
 
 ```bash
-uv run --directory backend --locked uvicorn app.main:app --reload
+uv run --directory backend --locked python -m uvicorn --app-dir src main:app --reload
 ```
+
+Для разработки в PyCharm выбери интерпретатор `backend/.venv/bin/python` и отметь `backend/src` как Sources Root.
 
 ## Проверка PHP
 
