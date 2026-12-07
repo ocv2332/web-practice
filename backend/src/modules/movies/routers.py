@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from infrastructure.api_errors import error_responses
 from infrastructure.database.connections.unit_of_work import UnitOfWork, get_unit_of_work
 from infrastructure.database.models.movies import Movie
-from modules.movies.schemas import MovieListItem, MovieDetail, MovieCreate, MoviePatch
+from modules.movies.schemas import MovieListItem, MovieDetail, MovieCreate, MoviePatch, MovieCatalogItem
 from modules.movies.repository import MovieSortField, SortOrder
 from modules.auth.dependencies import require_catalog_admin
 
@@ -14,7 +14,7 @@ router = APIRouter(prefix="/movies", tags=["Movies"])
 
 @router.get(
     "",
-    response_model=list[MovieListItem],
+    response_model=list[MovieCatalogItem],
     summary="Получить каталог фильмов",
     description="Поиск по названию, фильтр по жанру, сортировка и пагинация.",
     responses=error_responses(422),

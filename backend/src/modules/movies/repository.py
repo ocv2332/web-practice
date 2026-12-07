@@ -1,7 +1,9 @@
 from typing import Literal
-from sqlalchemy import select
+from sqlalchemy import select, or_
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from infrastructure.database.models.genres import Genre
 from infrastructure.database.models.movies import Movie
 
 MovieSortField = Literal["id", "title", "release_year"]
@@ -21,12 +23,14 @@ class MovieRepository:
         sort_by: MovieSortField = "id",
         order: SortOrder = "asc",
     ) -> list[Movie]:
-        statement = select(Movie)
+        statement = select(Movie).options(selectinload(Movie.genres))
 
         if q:
             statement = statement.where(Movie.title.icontains(q, autoescape=True))
         if genre:
-            statement = statement.where(Movie.genre == genre)
+            statement = statement.where(
+                or_(Movie.genre == genre, Movie.genres.any(Genre.name == genre))
+            )
 
         sort_column = {
             "id": Movie.id,

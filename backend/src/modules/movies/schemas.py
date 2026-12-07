@@ -46,3 +46,6 @@ class MoviePatch(TypedDict, total=False):
     duration_seconds: MovieDuration
     description: MovieDescription
     artwork: MovieArtwork
+
+class MovieCatalogItem(MovieListItem):
+    genres: list[str] = Field(validation_alias="genre_names")

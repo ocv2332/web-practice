@@ -14,6 +14,7 @@ from infrastructure.database.connections.session import get_async_session
 from infrastructure.database.models.auth import ApiSession, User
 from infrastructure.database.models.base import Base
 from infrastructure.database.models.comments import Comment
+from infrastructure.database.models.genres import Genre, movie_genres
 from infrastructure.database.models.movies import Movie
 from infrastructure.database.models.rate_limits import ApiRateLimit
 from main import app
@@ -75,6 +76,7 @@ def add_sqlite_functions(connection, _record) -> None:
 class ApiTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         engine = create_async_engine("sqlite+aiosqlite://")
+        self.engine = engine
         self.addAsyncCleanup(engine.dispose)
         event.listen(engine.sync_engine, "connect", add_sqlite_functions)
         async with engine.begin() as connection:
@@ -82,6 +84,8 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 Base.metadata.create_all,
                 tables=[
                     Movie.__table__,
+                    Genre.__table__,
+                    movie_genres,
                     Comment.__table__,
                     User.__table__,
                     ApiSession.__table__,
@@ -111,6 +115,14 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
                 Comment(id=1, movie_id=1, user_id=1, body="Комментарий автора"),
             ])
             await session.flush()
+            await session.execute(
+                insert(Genre.__table__),
+                [{"id": 1, "name": "Драма"}, {"id": 2, "name": "Фантастика"}],
+            )
+            await session.execute(
+                insert(movie_genres),
+                [{"movie_id": 1, "genre_id": 1}, {"movie_id": 1, "genre_id": 2}],
+            )
             for account, (user_id, _) in AUTHORS.items():
                 await add_sqlite_session(
                     AuthRepository(session),
@@ -307,3 +319,31 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(schema["$ref"], "#/components/schemas/ApiError")
         self.assertIn("WWW-Authenticate", login_responses["401"]["headers"])
         self.assertIn("Retry-After", login_responses["429"]["headers"])
+
+    async def test_catalog_loads_genres_in_two_queries(self) -> None:
+        statements = []
+
+        def count_selects(_conn, _cursor, statement, _params, _context, _many):
+            if statement.lstrip().upper().startswith("SELECT"):
+                statements.append(statement)
+
+        engine = self.engine.sync_engine
+        event.listen(engine, "before_cursor_execute", count_selects)
+        try:
+            for size in (1, 2):
+                statements.clear()
+                response = await self.client.get(f"{API}/movies", params={"per_page": size})
+
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(len(response.json()), size)
+                self.assertEqual(response.json()[0]["genres"], ["Драма", "Фантастика"])
+                self.assertEqual(len(statements), 2)
+
+                if size == 2:
+                    self.assertEqual(response.json()[1]["genres"], ["Детектив"])
+
+            response = await self.client.get(f"{API}/movies", params={"genre": "Фантастика"})
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual([movie["id"] for movie in response.json()], [1])
+        finally:
+            event.remove(engine, "before_cursor_execute", count_selects)
