@@ -11,7 +11,7 @@ from infrastructure.database.models.comments import Comment
 
 from modules.auth.dependencies import get_current_user
 from modules.auth.schemas import CurrentUser
-from modules.comments.schemas import CommentCreate, CommentResponse
+from modules.comments.schemas import CommentCreate, CommentListItem, CommentResponse
 from modules.rate_limits.service import enforce_rate_limit
 from modules.comments.service import get_editable_comment
 
@@ -20,7 +20,7 @@ router = APIRouter(tags=["Comments"])
 
 @router.get(
     "/movies/{movie_id}/comments",
-    response_model=list[CommentResponse],
+    response_model=list[CommentListItem],
     summary="Получить комментарии к фильму",
     responses=error_responses(404, 422, descriptions={404: "Фильм не найден"}),
 )
@@ -29,18 +29,25 @@ async def get_comments(
     uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     per_page: Annotated[int, Query(ge=1, le=50)] = 10,
-) -> list[Comment]:
+) -> list[CommentListItem]:
     if await uow.movies.get(movie_id) is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Фильм не найден",
         )
 
-    return await uow.comments.get_page(
+    comments = await uow.comments.get_page(
         movie_id,
         offset=(page - 1) * per_page,
         limit=per_page,
     )
+    return [
+        CommentListItem(
+            id=comment.id, user_id=comment.user_id, body=comment.body,
+            created_at=comment.created_at, name=name,
+        )
+        for comment, name in comments
+    ]
 
 @router.post(
     "/movies/{movie_id}/comments",

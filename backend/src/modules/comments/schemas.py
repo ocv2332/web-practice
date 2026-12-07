@@ -12,6 +12,11 @@ class CommentResponse(BaseModel):
     body: str
     created_at: datetime
 
+
+class CommentListItem(CommentResponse):
+    name: str
+
+
 class CommentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

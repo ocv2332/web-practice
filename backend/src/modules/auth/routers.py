@@ -8,13 +8,38 @@ from infrastructure.database.connections.unit_of_work import (
     get_unit_of_work,
 )
 
-from modules.auth.schemas import LoginRequest, TokenResponse
-from modules.auth.service import login
+from modules.auth.schemas import CurrentUser, LoginRequest, RegisterRequest, TokenResponse
+from modules.auth.service import login, register
 from modules.auth.dependencies import TokenHash, get_current_user, invalid_token
-from modules.auth.schemas import CurrentUser
 from modules.rate_limits.service import enforce_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
+
+
+@router.post(
+    "/register",
+    response_model=TokenResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Зарегистрироваться и получить Bearer-токен",
+    responses=error_responses(409, 422, 429),
+)
+async def register_user(
+    request: Request,
+    payload: RegisterRequest,
+    response: Response,
+    uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
+) -> TokenResponse:
+    client_ip = request.client.host if request.client else "unknown"
+    await enforce_rate_limit(uow, scope="register", subject=client_ip)
+    token = await register(uow, payload)
+    if token is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Этот email уже зарегистрирован. Войдите в аккаунт.",
+        )
+
+    response.headers["Cache-Control"] = "no-store"
+    return token
 
 
 @router.post(

@@ -17,25 +17,49 @@ router = APIRouter(prefix="/movies", tags=["Movies"])
     response_model=list[MovieCatalogItem],
     summary="Получить каталог фильмов",
     description="Поиск по названию, фильтр по жанру, сортировка и пагинация.",
-    responses=error_responses(422),
+    responses=error_responses(422) | {
+        200: {
+            "headers": {
+                "X-Total-Count": {
+                    "description": "Число подходящих фильмов при include_total=true.",
+                    "schema": {"type": "integer"},
+                },
+            },
+        },
+    },
 )
 async def get_movies(
     uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
+    response: Response,
     page: Annotated[int, Query(ge=1, le=1_000_000)] = 1,
     per_page: Annotated[int, Query(ge=1, le=50)] = 10,
     q: Annotated[str | None, Query(min_length=1, max_length=120)] = None,
     genre: Annotated[str | None, Query(min_length=1, max_length=50)] = None,
     sort_by: MovieSortField = "id",
     order: SortOrder = "asc",
+    include_total: bool = False,
 ) -> list[Movie]:
+    q = q.strip() if q is not None else None
+    genre = genre.strip() if genre is not None else None
+    if include_total:
+        response.headers["X-Total-Count"] = str(await uow.movies.count(q, genre))
+
     return await uow.movies.get_page(
         offset=(page - 1) * per_page,
         limit=per_page,
-        q=q.strip() if q is not None else None,
-        genre=genre.strip() if genre is not None else None,
+        q=q,
+        genre=genre,
         sort_by=sort_by,
         order=order,
     )
+
+
+@router.get("/genres", response_model=list[str], summary="Получить жанры каталога")
+async def get_genres(
+    uow: Annotated[UnitOfWork, Depends(get_unit_of_work)],
+) -> list[str]:
+    return await uow.movies.list_genres()
+
 
 @router.get(
     "/{movie_id}",

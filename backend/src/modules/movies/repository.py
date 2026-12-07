@@ -1,9 +1,10 @@
 from typing import Literal
-from sqlalchemy import select, or_
+from sqlalchemy import func, or_, select, union
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql import ColumnElement
 
-from infrastructure.database.models.genres import Genre
+from infrastructure.database.models.genres import Genre, movie_genres
 from infrastructure.database.models.movies import Movie
 
 MovieSortField = Literal["id", "title", "release_year"]
@@ -25,12 +26,7 @@ class MovieRepository:
     ) -> list[Movie]:
         statement = select(Movie).options(selectinload(Movie.genres))
 
-        if q:
-            statement = statement.where(Movie.title.icontains(q, autoescape=True))
-        if genre:
-            statement = statement.where(
-                or_(Movie.genre == genre, Movie.genres.any(Genre.name == genre))
-            )
+        statement = statement.where(*self._filters(q, genre))
 
         sort_column = {
             "id": Movie.id,
@@ -45,6 +41,26 @@ class MovieRepository:
 
         statement = statement.offset(offset).limit(limit)
         return list((await self.session.scalars(statement)).all())
+
+    async def count(self, q: str | None, genre: str | None) -> int:
+        statement = select(func.count()).select_from(Movie).where(*self._filters(q, genre))
+        return (await self.session.execute(statement)).scalar_one()
+
+    async def list_genres(self) -> list[str]:
+        names = union(
+            select(Movie.genre.label("name")),
+            select(Genre.name).join(movie_genres, Genre.id == movie_genres.c.genre_id),
+        ).subquery()
+        return list((await self.session.scalars(select(names.c.name).order_by(names.c.name))).all())
+
+    @staticmethod
+    def _filters(q: str | None, genre: str | None) -> list[ColumnElement[bool]]:
+        filters = []
+        if q:
+            filters.append(Movie.title.icontains(q, autoescape=True))
+        if genre:
+            filters.append(or_(Movie.genre == genre, Movie.genres.any(Genre.name == genre)))
+        return filters
 
     async def get(self, movie_id: int) -> Movie | None:
         return await self.session.get(Movie, movie_id)

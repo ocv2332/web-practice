@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Cinema\Controller;
 
 use Cinema\Domain\ValidationException;
+use Cinema\Infrastructure\ApiException;
 use Cinema\Infrastructure\Request;
 use Cinema\Infrastructure\Response;
 use Cinema\Infrastructure\Session;
@@ -47,19 +48,27 @@ final readonly class MovieController
         $movieId = (int) $movie['id'];
         $comment = $error = '';
         if ($request->isPost()) {
-            $userId = $this->session->userId();
-            if ($userId === null) {
+            $token = $this->session->accessToken();
+            if ($token === null) {
                 return Response::redirect('/?page=login&film=' . $movieId);
             }
 
             $comment = $request->form('comment');
             try {
-                $this->comments->publish($movieId, $userId, $comment);
+                $this->comments->publish($movieId, $token, $comment);
                 $this->session->rememberNotice('Комментарий опубликован.');
 
                 return Response::redirect('/?page=movie&id=' . $movieId . '#comments');
             } catch (ValidationException $validation) {
                 $error = $validation->getMessage();
+            } catch (ApiException $apiError) {
+                if ($apiError->getCode() !== 401) {
+                    throw $apiError;
+                }
+
+                $this->session->signOut();
+
+                return Response::redirect('/?page=login&film=' . $movieId);
             }
         }
 

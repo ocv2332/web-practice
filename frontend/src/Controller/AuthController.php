@@ -27,7 +27,7 @@ final readonly class AuthController
                 $user = $page === 'register'
                     ? $this->auth->register($name, $email, $password)
                     : $this->auth->login($email, $password);
-                $this->session->signIn($user['id'], $user['name']);
+                $this->session->signIn($user['name'], $user['access_token'], $user['expires_in']);
                 $film = $request->returnFilm();
 
                 return Response::redirect($film ? '/?page=movie&id=' . $film . '#comments' : '/');
@@ -45,7 +45,14 @@ final readonly class AuthController
             return Response::page('error', ['error' => 'Страница не найдена.'], 404);
         }
 
-        $this->session->signOut();
+        $token = $this->session->accessToken();
+        try {
+            if ($token !== null) {
+                $this->auth->logout($token);
+            }
+        } finally {
+            $this->session->signOut();
+        }
 
         return Response::redirect('/');
     }

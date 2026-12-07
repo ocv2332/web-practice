@@ -21,6 +21,6 @@ final class ErrorHandler
 
         return Response::page('error', [
             'error' => 'Сервис временно недоступен. Попробуйте открыть страницу чуть позже.',
-        ], $error instanceof PDOException ? 503 : 500);
+        ], $error instanceof PDOException || $error instanceof ApiException ? 503 : 500);
     }
 }

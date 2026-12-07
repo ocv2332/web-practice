@@ -1,6 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from infrastructure.database.models.auth import User
 from infrastructure.database.models.comments import Comment
 
 
@@ -10,15 +11,16 @@ class CommentRepository:
 
     async def get_page(
         self, movie_id: int, *, offset: int, limit: int
-    ) -> list[Comment]:
+    ) -> list[tuple[Comment, str]]:
         statement = (
-            select(Comment)
+            select(Comment, User.name)
+            .join(User, User.id == Comment.user_id)
             .where(Comment.movie_id == movie_id)
             .order_by(Comment.id.desc())
             .offset(offset)
             .limit(limit)
         )
-        return list((await self.session.scalars(statement)).all())
+        return [(comment, name) for comment, name in (await self.session.execute(statement)).all()]
 
     async def create(self, *, movie_id: int, user_id: int, body: str) -> Comment:
         comment = Comment(movie_id=movie_id, user_id=user_id, body=body)

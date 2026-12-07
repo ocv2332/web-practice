@@ -11,7 +11,7 @@ class MovieListItem(BaseModel):
     genre: str
     release_year: int
 
-class MovieDetail(BaseModel):
+class MovieDetail(MovieListItem):
     duration_seconds: int
     description: str
     artwork: str
@@ -47,5 +47,5 @@ class MoviePatch(TypedDict, total=False):
     description: MovieDescription
     artwork: MovieArtwork
 
-class MovieCatalogItem(MovieListItem):
+class MovieCatalogItem(MovieDetail):
     genres: list[str] = Field(validation_alias="genre_names")

@@ -4,7 +4,7 @@
 
 | Папка | Содержимое |
 | --- | --- |
-| `frontend/` | Сайт на PHP 8.4, шаблоны, статика, Composer и тесты первой практики. Текущий сайт подключается к MySQL через PDO. |
+| `frontend/` | Сайт на PHP 8.4, шаблоны, статика и PHPUnit. PHP получает данные каталога и комментариев и выполняет вход и регистрацию через FastAPI. |
 | `backend/` | API на Python 3.14 и FastAPI. Маршруты предметных модулей находятся в `src/modules/` и подключаются в `main.py`. Подключение к MySQL, сессия SQLAlchemy и Unit of Work находятся в `src/infrastructure/database/connections/`. |
 | `database/` | Инициализация MySQL 8.4 и демонстрационные данные. |
 
@@ -14,6 +14,7 @@
 
 ```bash
 docker compose up -d --build
+docker compose exec -T backend /opt/venv/bin/alembic -c /app/src/alembic.ini upgrade head
 docker compose ps
 ```
 
@@ -23,16 +24,17 @@ docker compose ps
 
 ## Проверка FastAPI
 
-После запуска Docker Compose примени миграции и проверь доступность API.
+После запуска Docker Compose и применения миграций проверь доступность API.
 
 ```bash
-docker compose exec -T backend /opt/venv/bin/alembic -c /app/src/alembic.ini upgrade head
 curl http://127.0.0.1:8000/api/v1/health
 ```
 
 Ожидаемый ответ — `{"status":"ok"}`. Маршруты каталога, комментариев и авторизации описаны в [Swagger](http://127.0.0.1:8000/docs) и [OpenAPI](http://127.0.0.1:8000/openapi.json).
 
-`POST /api/v1/auth/login` выдаёт `access_token`. Передай его как `Authorization: Bearer <access_token>`. Для изменения каталога нужна роль администратора. Свой комментарий может изменить или удалить автор, а модератор и администратор могут работать с любыми комментариями.
+`POST /api/v1/auth/login` и `POST /api/v1/auth/register` выдают `access_token`. При использовании API напрямую передай его как `Authorization: Bearer <access_token>`. Сайт хранит токен в серверной PHP-сессии и отзывает его при выходе. После перехода с прежней PHP-аутентификации нужно войти заново.
+
+Для изменения каталога нужна роль администратора. Свой комментарий может изменить или удалить автор, а модератор и администратор могут работать с любыми комментариями.
 
 Ошибки используют общий JSON-формат. В ответе `422` поле `details` указывает расположение и код ошибки валидации.
 

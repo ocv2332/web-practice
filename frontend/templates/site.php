@@ -4,6 +4,15 @@ declare(strict_types=1);
 
 $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $movieUrl = static fn (int $id): string => '/?page=movie&id=' . $id;
+$movieMedia = static function (string $artwork, string $extension): ?string {
+    if (!preg_match('/\A[a-z0-9][a-z0-9_-]*\z/', $artwork)) {
+        return null;
+    }
+
+    $path = '/media/' . $artwork . '.' . $extension;
+
+    return is_file(__DIR__ . '/../public' . $path) ? $path : null;
+};
 $catalogUrl = static function (string $query, string $genre, int $page, int $size): string {
     $filters = array_filter([
         'q' => $query,
@@ -47,13 +56,25 @@ $catalogUrl = static function (string $query, string $genre, int $page, int $siz
 <main class="shell" id="content">
 <?php if ($page === 'catalog'): ?>
     <?php if ($featured): ?>
+    <?php
+    $featuredPoster = $movieMedia($featured['artwork'], 'jpg');
+    $featuredVideo = $movieMedia($featured['artwork'], 'mp4');
+    ?>
     <section class="feature" aria-labelledby="feature-title">
-        <img class="feature-image" src="/media/<?= $escape($featured['artwork']) ?>.jpg" alt="">
+        <?php if ($featuredPoster !== null): ?>
+            <img class="feature-image" src="<?= $escape($featuredPoster) ?>" alt="">
+        <?php endif; ?>
         <div class="feature-copy">
             <p class="meta"><span><?= $escape($featured['genre']) ?></span><span><?= (int) $featured['release_year'] ?></span></p>
             <h1 id="feature-title"><?= $escape($featured['title']) ?></h1>
             <p><?= $escape($featured['description']) ?></p>
-            <a class="button button-light" href="<?= $escape($movieUrl((int) $featured['id'])) ?>#player"><span class="play-icon" aria-hidden="true"></span> Смотреть</a>
+            <a class="button button-light" href="<?= $escape($movieUrl((int) $featured['id'])) ?>#player">
+                <?php if ($featuredVideo !== null): ?>
+                    <span class="play-icon" aria-hidden="true"></span> Смотреть
+                <?php else: ?>
+                    Открыть фильм
+                <?php endif; ?>
+            </a>
         </div>
     </section>
     <?php endif; ?>
@@ -83,9 +104,14 @@ $catalogUrl = static function (string $query, string $genre, int $page, int $siz
         <?php else: ?>
             <div class="film-grid">
                 <?php foreach ($movies as $film): ?>
+                    <?php $poster = $movieMedia($film['artwork'], 'jpg'); ?>
                     <article class="film-card">
                         <a href="<?= $escape($movieUrl((int) $film['id'])) ?>">
-                            <img src="/media/<?= $escape($film['artwork']) ?>.jpg" alt="" width="764" height="508">
+                            <?php if ($poster !== null): ?>
+                                <img src="<?= $escape($poster) ?>" alt="" width="764" height="508">
+                            <?php else: ?>
+                                <span class="film-placeholder" aria-hidden="true"></span>
+                            <?php endif; ?>
                             <h3><?= $escape($film['title']) ?></h3>
                         </a>
                         <p class="meta"><span><?= $escape($film['genre']) ?></span><span><?= (int) $film['release_year'] ?></span></p>
@@ -108,16 +134,24 @@ $catalogUrl = static function (string $query, string $genre, int $page, int $siz
         <?php endif; ?>
     </section>
 <?php elseif ($page === 'movie'): ?>
+    <?php
+    $video = $movieMedia($movie['artwork'], 'mp4');
+    $poster = $movieMedia($movie['artwork'], 'jpg');
+    ?>
     <article class="film-detail">
         <a class="back-link" href="/#catalog">← Каталог</a>
         <p class="meta"><span><?= $escape($movie['genre']) ?></span><span><?= (int) $movie['release_year'] ?></span><span><?= (int) $movie['duration_seconds'] ?> сек.</span></p>
         <h1><?= $escape($movie['title']) ?></h1>
         <p class="film-description"><?= $escape($movie['description']) ?></p>
-        <video id="player" controls playsinline preload="metadata" poster="/media/<?= $escape($movie['artwork']) ?>.jpg" aria-label="<?= $escape($movie['title']) ?>">
-            <source src="/media/<?= $escape($movie['artwork']) ?>.mp4" type="video/mp4">
-            <a href="/media/<?= $escape($movie['artwork']) ?>.mp4">Скачать видео</a>
-        </video>
-        <p class="video-note">Демонстрационный ролик</p>
+        <?php if ($video !== null): ?>
+            <video id="player" controls playsinline preload="metadata"<?= $poster === null ? '' : ' poster="' . $escape($poster) . '"' ?> aria-label="<?= $escape($movie['title']) ?>">
+                <source src="<?= $escape($video) ?>" type="video/mp4">
+                <a href="<?= $escape($video) ?>">Скачать видео</a>
+            </video>
+            <p class="video-note">Демонстрационный ролик</p>
+        <?php else: ?>
+            <p class="video-note" id="player">Видео пока недоступно.</p>
+        <?php endif; ?>
     </article>
     <section class="comments" id="comments" aria-labelledby="comments-title">
         <h2 id="comments-title">Комментарии <span><?= count($comments) ?></span></h2>

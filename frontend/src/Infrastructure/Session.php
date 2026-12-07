@@ -23,18 +23,22 @@ final class Session
 
     public function accountName(): string
     {
-        return $_SESSION['name'] ?? '';
+        return $this->accessToken() === null ? '' : ($_SESSION['name'] ?? '');
     }
 
-    public function userId(): ?int
+    public function accessToken(): ?string
     {
-        return isset($_SESSION['user_id']) ? (int) $_SESSION['user_id'] : null;
+        return ($_SESSION['token_expires_at'] ?? 0) > time() ? ($_SESSION['access_token'] ?? null) : null;
     }
 
-    public function signIn(int $userId, string $name): void
+    public function signIn(string $name, string $token, int $expiresIn): void
     {
         session_regenerate_id(true);
-        $_SESSION = ['user_id' => $userId, 'name' => $name];
+        $_SESSION = [
+            'name' => $name,
+            'access_token' => $token,
+            'token_expires_at' => time() + $expiresIn,
+        ];
     }
 
     public function signOut(): void

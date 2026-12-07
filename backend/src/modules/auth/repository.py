@@ -12,6 +12,12 @@ class AuthRepository:
         result = await self.session.scalars(select(User).where(User.email == email))
         return result.one_or_none()
 
+    async def create_user(self, *, name: str, email: str, password_hash: str) -> User:
+        user = User(name=name, email=email, password_hash=password_hash)
+        self.session.add(user)
+        await self.session.flush()
+        return user
+
     async def add_session(
         self, *, user_id: int, token_hash: bytes, ttl_seconds: int
     ) -> None:

@@ -176,6 +176,32 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("private-value", response.text)
 
+    async def test_catalog_supplies_card_fields_and_optional_total(self) -> None:
+        genres = await self.client.get(f"{API}/movies/genres")
+        self.assertEqual(genres.status_code, 200, genres.text)
+        self.assertEqual(set(genres.json()), {"Детектив", "Драма", "Фантастика"})
+
+        page = await self.client.get(
+            f"{API}/movies",
+            params={"genre": "Фантастика", "per_page": 1, "include_total": True},
+        )
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertEqual(page.headers["X-Total-Count"], "1")
+        card, = page.json()
+        self.assertEqual(card["artwork"], "north")
+        self.assertEqual(card["duration_seconds"], MOVIE_PAYLOAD["duration_seconds"])
+        self.assertEqual(card["description"], MOVIE_PAYLOAD["description"])
+
+        detail = await self.client.get(f"{API}/movies/1")
+        self.assertEqual(detail.status_code, 200, detail.text)
+        self.assertEqual(detail.json(), {key: value for key, value in card.items() if key != "genres"})
+
+        empty_page = await self.client.get(
+            f"{API}/movies", params={"page": 3, "per_page": 1, "include_total": True},
+        )
+        self.assertEqual(empty_page.headers["X-Total-Count"], "2")
+        self.assertEqual(empty_page.json(), [])
+
     async def test_unknown_path_and_method_use_same_envelope(self) -> None:
         self.assert_error(await self.client.get("/missing"), 404, "not_found")
         response = await self.client.put(f"{API}/movies")
@@ -286,6 +312,27 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
             credentials["password"] = "test-password"
             accepted = await self.client.post(url, json=credentials)
             self.assertEqual(accepted.status_code, 200, accepted.text)
+
+    async def test_registered_user_can_publish_a_comment_with_their_name(self) -> None:
+        payload = {"name": "Новый зритель", "email": "new@example.com", "password": "test-password"}
+        response = await self.client.post(f"{API}/auth/register", json=payload)
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        headers = {"Authorization": f'Bearer {response.json()["access_token"]}'}
+        me = await self.client.get(f"{API}/auth/me", headers=headers)
+        self.assertEqual(me.status_code, 200, me.text)
+        self.assertEqual(me.json()["name"], payload["name"])
+        self.assertNotIn("password_hash", me.json())
+
+        url = f"{API}/movies/1/comments"
+        posted = await self.client.post(url, json={"body": "Новый комментарий"}, headers=headers)
+        self.assertEqual(posted.status_code, 201, posted.text)
+        listed = await self.client.get(url)
+        self.assertEqual(listed.status_code, 200, listed.text)
+        self.assertEqual(listed.json()[0]["name"], payload["name"])
+        self.assertEqual(listed.json()[0]["body"], "Новый комментарий")
+
+        self.assert_error(await self.client.post(f"{API}/auth/register", json=payload), 409, "conflict")
 
     async def test_publication_limit_is_shared_across_movies_for_one_user(self) -> None:
         body = {"body": "Тест лимита"}
