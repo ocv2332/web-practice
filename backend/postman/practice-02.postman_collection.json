@@ -1,0 +1,1074 @@
+{
+  "info": {
+    "name": "Кинозал · Практика 2",
+    "description": "Запускайте всю коллекцию по порядку на локальном учебном стенде с применёнными миграциями. В окружении Postman задайте practice_password для трёх учебных аккаунтов. Начинайте через 60 секунд после последней попытки входа с этого IP. Коллекция создаёт собственный фильм и комментарий, удаляет их и отзывает полученные токены.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://127.0.0.1:8000/api/v1"
+    },
+    {
+      "key": "user_email",
+      "value": "user@example.com"
+    },
+    {
+      "key": "moderator_email",
+      "value": "moderator@example.com"
+    },
+    {
+      "key": "admin_email",
+      "value": "admin@example.com"
+    },
+    {
+      "key": "practice_password",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.variables.get(\"run_id\")) {",
+          "    pm.variables.set(\"run_id\", Date.now().toString(36));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Готовность API",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/health",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"API готов\", () => pm.expect(pm.response.json().status).to.equal(\"ok\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Сортировка и пагинация",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies?page=1&per_page=2&sort_by=id&order=desc",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Размер страницы и порядок\", () => {",
+              "    const movies = pm.response.json();",
+              "    pm.expect(movies).to.be.an(\"array\");",
+              "    pm.expect(movies.length).to.be.at.most(2);",
+              "    if (movies.length === 2) pm.expect(movies[0].id).to.be.above(movies[1].id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Недопустимые параметры каталога",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies?sort_by=unknown&per_page=51",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 422\", () => pm.response.to.have.status(422));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"validation_error\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Вход: user",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{user_email}}\",\n  \"password\": \"{{practice_password}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Bearer-токен\", () => {",
+              "    const token = pm.response.json().access_token;",
+              "    pm.expect(token).to.be.a(\"string\").with.lengthOf(43);",
+              "    pm.expect(pm.response.headers.get(\"Cache-Control\")).to.equal(\"no-store\");",
+              "    pm.variables.set(\"user_token\", token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Вход: moderator",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{moderator_email}}\",\n  \"password\": \"{{practice_password}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Bearer-токен\", () => {",
+              "    const token = pm.response.json().access_token;",
+              "    pm.expect(token).to.be.a(\"string\").with.lengthOf(43);",
+              "    pm.expect(pm.response.headers.get(\"Cache-Control\")).to.equal(\"no-store\");",
+              "    pm.variables.set(\"moderator_token\", token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Вход: admin",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{admin_email}}\",\n  \"password\": \"{{practice_password}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Bearer-токен\", () => {",
+              "    const token = pm.response.json().access_token;",
+              "    pm.expect(token).to.be.a(\"string\").with.lengthOf(43);",
+              "    pm.expect(pm.response.headers.get(\"Cache-Control\")).to.equal(\"no-store\");",
+              "    pm.variables.set(\"admin_token\", token);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Неверные учётные данные",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"postman-missing@example.invalid\",\n  \"password\": \"intentional-failure\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"unauthorized\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Bearer challenge\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.equal(\"Bearer\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Пятая попытка входа ещё разрешена",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"postman-missing@example.invalid\",\n  \"password\": \"intentional-failure\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"unauthorized\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Bearer challenge\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.equal(\"Bearer\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Шестая попытка входа ограничена",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/login",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"postman-missing@example.invalid\",\n  \"password\": \"intentional-failure\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 429\", () => pm.response.to.have.status(429));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"rate_limited\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Retry-After\", () => pm.expect(Number(pm.response.headers.get(\"Retry-After\"))).to.be.above(0));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Гость не может добавить фильм",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/movies",
+        "auth": {
+          "type": "noauth"
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Учебный фильм Postman\",\n  \"genre\": \"Драма\",\n  \"release_year\": 2026,\n  \"duration_seconds\": 90,\n  \"description\": \"Проверка работы каталога.\",\n  \"artwork\": \"postman-{{run_id}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"unauthorized\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Bearer challenge\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.equal(\"Bearer\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Модератор не может добавить фильм",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/movies",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderator_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Учебный фильм Postman\",\n  \"genre\": \"Драма\",\n  \"release_year\": 2026,\n  \"duration_seconds\": 90,\n  \"description\": \"Проверка работы каталога.\",\n  \"artwork\": \"postman-{{run_id}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"forbidden\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Администратор создаёт фильм",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/movies",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Учебный фильм Postman\",\n  \"genre\": \"Драма\",\n  \"release_year\": 2026,\n  \"duration_seconds\": 90,\n  \"description\": \"Проверка работы каталога.\",\n  \"artwork\": \"postman-{{run_id}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"Создан фильм и указан Location\", () => {",
+              "    const id = pm.response.json().id;",
+              "    pm.expect(id).to.be.a(\"number\").above(0);",
+              "    pm.expect(pm.response.headers.get(\"Location\")).to.equal(\"/api/v1/movies/\" + id);",
+              "    pm.variables.set(\"movie_id\", id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Дублирование ключа фильма",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/movies",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Учебный фильм Postman\",\n  \"genre\": \"Драма\",\n  \"release_year\": 2026,\n  \"duration_seconds\": 90,\n  \"description\": \"Проверка работы каталога.\",\n  \"artwork\": \"postman-{{run_id}}\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"conflict\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Найти добавленный фильм по названию и жанру",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies?q=%D0%A3%D1%87%D0%B5%D0%B1%D0%BD%D1%8B%D0%B9+%D1%84%D0%B8%D0%BB%D1%8C%D0%BC+Postman&genre=%D0%94%D1%80%D0%B0%D0%BC%D0%B0",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Созданный фильм в выдаче\", () => {",
+              "    const id = Number(pm.variables.get(\"movie_id\"));",
+              "    pm.expect(pm.response.json().some((movie) => movie.id === id)).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Карточка созданного фильма",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Частично обновить фильм",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Обновлённый учебный фильм\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Название изменено, жанр сохранён\", () => {",
+              "    const movie = pm.response.json();",
+              "    pm.expect(movie.title).to.equal(\"Обновлённый учебный фильм\");",
+              "    pm.expect(movie.genre).to.equal(\"Драма\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Пустое обновление фильма",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 400\", () => pm.response.to.have.status(400));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"bad_request\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Администратор публикует комментарий",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/movies/{{movie_id}}/comments",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Комментарий из коллекции Postman\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "pm.test(\"У комментария есть ID\", () => {",
+              "    const id = pm.response.json().id;",
+              "    pm.expect(id).to.be.a(\"number\").above(0);",
+              "    pm.variables.set(\"comment_id\", id);",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Список комментариев содержит новый комментарий",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies/{{movie_id}}/comments",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Комментарий найден\", () => {",
+              "    const id = Number(pm.variables.get(\"comment_id\"));",
+              "    pm.expect(pm.response.json().some((comment) => comment.id === id)).to.be.true;",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Пользователь не может изменить чужой комментарий",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/comments/{{comment_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{user_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Чужая правка\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"forbidden\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Пользователь не может удалить чужой комментарий",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/comments/{{comment_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{user_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 403\", () => pm.response.to.have.status(403));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"forbidden\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Модератор редактирует чужой комментарий",
+      "request": {
+        "method": "PATCH",
+        "url": "{{base_url}}/comments/{{comment_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderator_token}}",
+              "type": "string"
+            }
+          ]
+        },
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"body\": \"Правка модератора\"\n}"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "pm.test(\"Текст изменён\", () => pm.expect(pm.response.json().body).to.equal(\"Правка модератора\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Удаление фильма с комментариями",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 409\", () => pm.response.to.have.status(409));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"conflict\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Модератор удаляет чужой комментарий",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/comments/{{comment_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderator_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Пустое тело\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Администратор удаляет учебный фильм",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Пустое тело\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Удалённый фильм отсутствует",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/movies/{{movie_id}}",
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"not_found\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Выход администратора",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/logout",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Пустое тело\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Отозванный токен отклоняется",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/auth/me",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{admin_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "pm.test(\"Единый формат ошибки\", () => {",
+              "    const error = pm.response.json().error;",
+              "    pm.expect(error.code).to.equal(\"unauthorized\");",
+              "    pm.expect(error.message).to.be.a(\"string\");",
+              "    pm.expect(error.details).to.be.an(\"array\");",
+              "});",
+              "pm.test(\"Bearer challenge\", () => pm.expect(pm.response.headers.get(\"WWW-Authenticate\")).to.equal(\"Bearer\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Выход модератора",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/logout",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{moderator_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Пустое тело\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Выход пользователя",
+      "request": {
+        "method": "POST",
+        "url": "{{base_url}}/auth/logout",
+        "auth": {
+          "type": "bearer",
+          "bearer": [
+            {
+              "key": "token",
+              "value": "{{user_token}}",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "pm.test(\"Пустое тело\", () => pm.expect(pm.response.text()).to.equal(\"\"));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

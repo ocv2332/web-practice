@@ -23,19 +23,49 @@ docker compose ps
 
 ## Проверка FastAPI
 
-Первый маршрут проверяет, что API отвечает. Каталог, учётные записи и комментарии сейчас обслуживает PHP-сайт.
+После запуска Docker Compose примени миграции и проверь доступность API.
 
 ```bash
+docker compose exec -T backend /opt/venv/bin/alembic -c /app/src/alembic.ini upgrade head
 curl http://127.0.0.1:8000/api/v1/health
 ```
 
-Ожидаемый ответ — `{"status":"ok"}`. Для локального запуска FastAPI с Python 3.14 и uv выполни:
+Ожидаемый ответ — `{"status":"ok"}`. Маршруты каталога, комментариев и авторизации описаны в [Swagger](http://127.0.0.1:8000/docs) и [OpenAPI](http://127.0.0.1:8000/openapi.json).
+
+`POST /api/v1/auth/login` выдаёт `access_token`. Передай его как `Authorization: Bearer <access_token>`. Для изменения каталога нужна роль администратора. Свой комментарий может изменить или удалить автор, а модератор и администратор могут работать с любыми комментариями.
+
+Ошибки используют общий JSON-формат. В ответе `422` поле `details` указывает расположение и код ошибки валидации.
+
+```json
+{"error":{"code":"validation_error","message":"Проверьте параметры запроса","details":[{"location":["query","per_page"],"code":"less_than_equal"}]}}
+```
+
+### Автопроверки API
+
+Из корня проекта запусти тесты на Python 3.14 через uv. Они создают отдельную базу SQLite в памяти и вызывают приложение через ASGI.
 
 ```bash
-uv run --directory backend --locked python -m uvicorn --app-dir src main:app --reload
+PYTHONPATH=src uv run --directory backend --locked python -m unittest discover -s tests -v
 ```
 
 Для разработки в PyCharm выбери интерпретатор `backend/.venv/bin/python` и отметь `backend/src` как Sources Root.
+
+### Коллекция Postman
+
+Импортируй [коллекцию практики №2](backend/postman/practice-02.postman_collection.json) и задай пароль трёх учебных аккаунтов в переменной окружения Postman `practice_password`. По умолчанию используются `user@example.com`, `moderator@example.com` и `admin@example.com`. На чистой базе зарегистрируй эти аккаунты на PHP-сайте с общим учебным паролем, затем назначь две роли в MySQL. Выполняй этот шаг на локальной учебной базе.
+
+```bash
+docker compose exec db sh -c 'exec mysql -u "$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"'
+```
+
+```sql
+INSERT INTO user_roles (user_id, role)
+SELECT id, 'moderator' FROM users WHERE email = 'moderator@example.com'
+UNION ALL
+SELECT id, 'admin' FROM users WHERE email = 'admin@example.com';
+```
+
+Через 60 секунд после последней попытки входа с текущего IP запусти всю коллекцию через **Run collection**. Для другого порта измени `base_url`. Коллекция проверяет лимит входа, создаёт и удаляет собственные фильм и комментарий, затем отзывает три полученных токена.
 
 ## Проверка PHP
 
