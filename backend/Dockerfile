@@ -9,6 +9,10 @@ RUN uv sync --locked --no-dev --no-install-project --no-python-downloads
 COPY main.py ./
 COPY src/ src/
 
-USER 10001:10001
+RUN groupadd --gid 10001 webuser \
+    && useradd --no-log-init --uid 10001 --gid webuser \
+        --no-create-home --shell /usr/sbin/nologin webuser
+
+USER webuser:webuser
 EXPOSE 8000
 CMD ["/opt/venv/bin/python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
