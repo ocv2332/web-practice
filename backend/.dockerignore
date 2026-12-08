@@ -6,3 +6,8 @@
 !src/
 !src/**
 **/__pycache__/
+
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

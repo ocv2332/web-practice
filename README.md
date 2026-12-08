@@ -8,19 +8,50 @@
 | `backend/` | API на Python 3.14 и FastAPI. Маршруты предметных модулей находятся в `src/modules/` и подключаются в `main.py`. Подключение к MySQL, сессия SQLAlchemy и Unit of Work находятся в `src/infrastructure/database/connections/`. |
 | `database/` | Инициализация MySQL 8.4 и демонстрационные данные. |
 
-## Запуск
+## Запуск через Docker Compose
 
-Открой Docker Desktop и выполни в корне проекта:
+Для локального запуска нужны Docker Desktop или Docker Engine с Compose v2.
+Скопируй `.env.example` в `.env` и замени оба пароля на свои. `.env` игнорируется Git.
+При занятом порте укажи свободные значения `CINEMA_PORT` и `CINEMA_API_PORT`.
 
 ```bash
-docker compose up -d --build
-docker compose exec -T backend /opt/venv/bin/alembic -c /app/src/alembic.ini upgrade head
-docker compose ps
+cp -n .env.example .env
+docker compose config --quiet
+docker compose up -d --build --wait --wait-timeout 180
+docker compose ps -a
 ```
 
-Открой [Кинозал](http://127.0.0.1:8080) и [документацию FastAPI](http://127.0.0.1:8000/docs). При первом запуске MySQL создаст таблицы и загрузит четыре фильма из `database/init.sql`.
+По умолчанию сайт доступен по адресу [127.0.0.1:8080](http://127.0.0.1:8080),
+документация FastAPI — [127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
+`web`, `app`, `backend` и `db` должны быть в состоянии `healthy`.
+Сервис `migrate` должен завершиться с кодом `0`.
 
-Если порт занят, скопируй `.env.example` в `.env` и укажи свободные `CINEMA_PORT` и `CINEMA_API_PORT`. Значения паролей по умолчанию предназначены для запуска на своём компьютере.
+| Сервис | Назначение |
+| --- | --- |
+| `web` | Nginx отдаёт статику из `frontend/public` и передаёт запросы к `index.php` в PHP-FPM. |
+| `app` | PHP-FPM рендерит сайт. Каталог, комментарии и авторизация используют FastAPI по `http://backend:8000`. |
+| `backend` | Python FastAPI выполняет операции с данными и проверяет права доступа. |
+| `migrate` | Alembic применяет миграции после готовности MySQL. FastAPI запускается после завершения миграций. |
+| `db` | MySQL хранит данные в томе `cinema-data`. Порт БД доступен внутри Docker-сети. |
+| `phpunit` | Образ для модульных и HTTP-тестов. Сервис включается при запуске тестов. |
+
+Nginx и FastAPI публикуют порты на loopback. PHP-FPM и MySQL доступны через
+внутреннюю сеть Compose. Постеры сохраняются в отдельном томе `cinema-posters`.
+
+### Миграции и данные
+
+Пустой том MySQL запускает `database/init.sql`, который создаёт базовые таблицы
+и добавляет четыре фильма. Затем `migrate` выполняет `alembic upgrade head`.
+При необходимости миграции и учебный набор практики №3 можно запустить вручную:
+
+```bash
+docker compose run --rm migrate
+docker compose exec -T backend /opt/venv/bin/python -m seed_practice_03
+```
+
+Скрипт наполнения проверяет существующие записи, поэтому его можно повторить
+на той же учебной базе. У пользователя MySQL и имени БД существующего тома
+должны быть те же значения, с которыми этот том инициализировали.
 
 ## Проверка FastAPI
 
@@ -69,14 +100,37 @@ SELECT id, 'admin' FROM users WHERE email = 'admin@example.com';
 
 Через 60 секунд после последней попытки входа с текущего IP запусти всю коллекцию через **Run collection**. Для другого порта измени `base_url`. Коллекция проверяет лимит входа, создаёт и удаляет собственные фильм и комментарий, затем отзывает три полученных токена.
 
-## Проверка PHP
+## Приёмка практики №5
 
-Образ сайта выполняет `composer install --no-dev`. Для установки зависимостей и запуска PHPUnit вне Docker нужны PHP 8.2+ и Composer.
+```bash
+./scripts/verify-practice-05.sh
+```
+
+Скрипт проверяет конфигурацию, собирает и запускает отдельный проект Compose
+с БД `cinema_test`, временными паролями и отдельными томами. В контейнере
+PHPUnit проверяет каталог, отказ гостю, запрет менять или удалять чужой
+комментарий и ответы `404` на служебные пути. Затем скрипт создаёт тестовый
+фильм, выполняет `down` и повторный `up` и проверяет фильм через сайт. В конце
+скрипт удаляет ресурсы своего тестового проекта.
+
+Для сценария нужен `openssl`. Тестовые порты по умолчанию — 18080 и 18000.
+При необходимости укажи другие свободные порты:
+
+```bash
+PRACTICE05_TEST_WEB_PORT=28080 PRACTICE05_TEST_API_PORT=28000 ./scripts/verify-practice-05.sh
+```
+
+Локальные модульные тесты PHP:
 
 ```bash
 composer --working-dir=frontend install
 composer --working-dir=frontend test
 ```
+
+Для запуска HTTP-тестов нужен стенд. Локальный PHPUnit пропускает их, если
+`CINEMA_TEST_WEB_URL` и `CINEMA_TEST_API_URL` не заданы.
+
+Отчёт по выполненным проверкам находится в [docs/practice-05/results.md](docs/practice-05/results.md).
 
 ## Что проверить
 
@@ -89,8 +143,10 @@ composer --working-dir=frontend test
 ## Остановка и диагностика
 
 ```bash
-docker compose logs app backend db
+docker compose ps -a
+docker compose logs --tail=100 web app backend migrate db
 docker compose down
 ```
 
-`docker compose down` останавливает сайт и сохраняет базу в томе `cinema-data`. Для продолжения работы снова выполни `docker compose up -d`.
+Обычная остановка сохраняет тома MySQL и постеров. Повторный запуск
+`docker compose up -d --wait` использует существующие тома.

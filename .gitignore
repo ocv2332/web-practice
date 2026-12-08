@@ -1,4 +1,8 @@
-/.env
+.env
+.env.*
+!.env.example
+*.pem
+*.key
 /.venv/
 /generated_images/
 /vendor/
@@ -10,3 +14,5 @@
 /backend/*.egg-info/
 /backend/**/__pycache__/
 /backend/var/posters
+/frontend/.idea/
+/backend/.idea/

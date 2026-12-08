@@ -1,47 +1,116 @@
+x-backend: &backend
+  build: ./backend
+  image: web-practice-backend:practice-05
+  environment:
+    DB_HOST: db
+    DB_NAME: ${CINEMA_DB_NAME:-cinema}
+    DB_USER: cinema
+    DB_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD in .env}
+  networks:
+    - private
+
 services:
-  app:
-    build: ./frontend
+  web:
+    build:
+      context: ./frontend
+      target: web
     ports:
-      - "127.0.0.1:${CINEMA_PORT:-8080}:8080"
+      - "127.0.0.1:${CINEMA_PORT:-8080}:80"
+    networks:
+      - edge
+      - private
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 3s
+      timeout: 5s
+      retries: 15
+
+  app:
+    build:
+      context: ./frontend
+      target: app
     environment:
       CINEMA_API_URL: http://backend:8000
-    volumes:
-      - ./frontend/bootstrap.php:/app/bootstrap.php:ro
-      - ./frontend/public:/app/public:ro
-      - ./frontend/src:/app/src:ro
-      - ./frontend/templates:/app/templates:ro
+    networks:
+      - private
     depends_on:
       backend:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@fsockopen('127.0.0.1', 9000) ? 0 : 1);"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
   backend:
-    build: ./backend
+    <<: *backend
     ports:
       - "127.0.0.1:${CINEMA_API_PORT:-8000}:8000"
-    environment:
-      DB_HOST: db
-      DB_NAME: cinema
-      DB_USER: cinema
-      DB_PASSWORD: ${CINEMA_DB_PASSWORD:-cinema_local}
+    networks:
+      - edge
+      - private
     volumes:
       - cinema-posters:/app/var/posters
     depends_on:
       db:
         condition: service_healthy
-  db:
-    image: mysql:8.4
-    environment:
-      MYSQL_DATABASE: cinema
-      MYSQL_USER: cinema
-      MYSQL_PASSWORD: ${CINEMA_DB_PASSWORD:-cinema_local}
-      MYSQL_ROOT_PASSWORD: ${CINEMA_DB_ROOT_PASSWORD:-cinema_root_local}
+      migrate:
+        condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+      test: ["CMD", "/opt/venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/v1/health', timeout=2).close()"]
       interval: 3s
       timeout: 3s
-      retries: 20
+      retries: 15
+
+  migrate:
+    <<: *backend
+    command: ["/opt/venv/bin/alembic", "-c", "/app/src/alembic.ini", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: mysql:8.4.13
+    environment:
+      MYSQL_DATABASE: ${CINEMA_DB_NAME:-cinema}
+      MYSQL_USER: cinema
+      MYSQL_PASSWORD: ${CINEMA_DB_PASSWORD:?Set CINEMA_DB_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${CINEMA_DB_ROOT_PASSWORD:?Set CINEMA_DB_ROOT_PASSWORD in .env}
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_PASSWORD}\" mysql --protocol=tcp --host=127.0.0.1 --user=\"$${MYSQL_USER}\" --database=\"$${MYSQL_DATABASE}\" --execute='SELECT 1' > /dev/null"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+      start_period: 30s
     volumes:
       - cinema-data:/var/lib/mysql
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-cinema.sql:ro
+
+  phpunit:
+    profiles:
+      - test
+    build:
+      context: ./frontend
+      target: test
+    environment:
+      CINEMA_TEST_WEB_URL: http://web
+      CINEMA_TEST_API_URL: http://backend:8000/api/v1
+    networks:
+      - private
+    depends_on:
+      web:
+        condition: service_healthy
+
+networks:
+  edge:
+  private:
+    internal: true
 
 volumes:
   cinema-data:

@@ -9,3 +9,13 @@
 !src/**
 !templates/
 !templates/**
+!docker/
+!docker/nginx.conf
+!phpunit.xml
+!tests/
+!tests/**
+
+**/.env
+**/.env.*
+**/*.pem
+**/*.key
