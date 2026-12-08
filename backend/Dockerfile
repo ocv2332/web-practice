@@ -13,6 +13,7 @@ RUN groupadd --gid 10001 webuser \
     && useradd --no-log-init --uid 10001 --gid webuser \
         --no-create-home --shell /usr/sbin/nologin webuser
 
+RUN install -d -m 0700 -o webuser -g webuser /app/var/posters
 USER webuser:webuser
 EXPOSE 8000
 CMD ["/opt/venv/bin/python", "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]

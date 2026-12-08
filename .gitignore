@@ -9,3 +9,4 @@
 /backend/build/
 /backend/*.egg-info/
 /backend/**/__pycache__/
+/backend/var/posters

@@ -1,7 +1,12 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, HTTPException, status, Path, Response, Body
+from fastapi import APIRouter, Depends, Query, HTTPException, status, Path, Response, Body, Request
 from sqlalchemy.exc import IntegrityError
+from collections.abc import AsyncIterator
+from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import UploadFile
+from starlette.formparsers import MultiPartException, MultiPartParser
+
 
 from infrastructure.api_errors import error_responses
 from infrastructure.database.connections.unit_of_work import UnitOfWork, get_unit_of_work
@@ -9,8 +14,47 @@ from infrastructure.database.models.movies import Movie
 from modules.movies.schemas import MovieListItem, MovieDetail, MovieCreate, MoviePatch, MovieCatalogItem
 from modules.movies.repository import MovieSortField, SortOrder
 from modules.auth.dependencies import require_catalog_admin
+from modules.movies.posters import MAX_POSTER_BYTES, InvalidPoster, save_poster
 
 router = APIRouter(prefix="/movies", tags=["Movies"])
+
+@router.post(
+    "/posters",
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_catalog_admin)],
+    summary="Загрузить постер",
+    responses=error_responses(400, 401, 403),
+)
+async def upload_poster(request: Request) -> dict[str, str]:
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type != "multipart/form-data":
+        raise HTTPException(400, "Отправьте файл в поле poster формы multipart/form-data.")
+
+    async def limited_stream() -> AsyncIterator[bytes]:
+        received = 0
+        async for chunk in request.stream():
+            received += len(chunk)
+            if received > MAX_POSTER_BYTES + 16 * 1024:
+                raise MultiPartException("Размер запроса превышает допустимый предел.")
+            yield chunk
+
+    try:
+        form = await MultiPartParser(
+            request.headers, limited_stream(), max_files=1, max_fields=0
+        ).parse()
+        try:
+            poster = form.get("poster")
+            if not isinstance(poster, UploadFile):
+                raise InvalidPoster("Укажите один файл в поле poster.")
+
+            data = await poster.read(MAX_POSTER_BYTES + 1)
+            filename = await run_in_threadpool(save_poster, data, poster.content_type or "")
+        finally:
+            await form.close()
+    except (InvalidPoster, MultiPartException) as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    return {"filename": filename}
 
 @router.get(
     "",

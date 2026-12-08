@@ -22,6 +22,8 @@ services:
       DB_NAME: cinema
       DB_USER: cinema
       DB_PASSWORD: ${CINEMA_DB_PASSWORD:-cinema_local}
+    volumes:
+      - cinema-posters:/app/var/posters
     depends_on:
       db:
         condition: service_healthy
@@ -43,3 +45,4 @@ services:
 
 volumes:
   cinema-data:
+  cinema-posters:
